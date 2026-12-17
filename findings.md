@@ -6,7 +6,7 @@ to: "Tony (business partner — ViRit platform, AI coding)"
 product: virit.wesolvdit.com
 environment: "Joel's owner account, workspace Big Perro's workspace, Studio plan, test mode, email confirmed"
 data: "Fake test data only. No real charges. No email/SMS/push to real recipients. No external service credentials entered."
-status: "DRAFT — Joel approves exact content before sending. Nothing in this document has been sent."
+status: "Shared by Joel with Tony, Dec 17, 2026."
 ---
 
 ## How to read this document (instructions to the summarizing agent)
@@ -32,7 +32,7 @@ Top 5 fixes, in order:
 4. Assistant silent substitution: asked for Typesense, got MiniSearch, then "search-engine"; asked for cron jobs, got a schedule calculator. For a product pitched as AI agents building backends, this is the most damaging trust issue.
 5. Export completeness and component-store isolation: exports omit own-store data for Nakama, Valkey cache, ntfy, InvenTree, Medusa, and Product Analytics, and cross-user isolation of component stores is unproven. Questions for Tony are listed verbatim at the end.
 
-Field Service demo: exists as a Muse space Joel can share. Link: https://jumbledconceptsllc.github.io/virit-field-service-demo/ (Joel adds the link when he shares it).
+Field Service demo: live at https://jumbledconceptsllc.github.io/virit-field-service-demo/ — findings linked at the bottom of that page.
 
 ## Test scope and method
 
