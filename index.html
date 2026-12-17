@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ViRit Field Service Demo — live backend, fake data</title>
+<meta name="description" content="A field-service dispatch console running live on a ViRit backend stack: intake to paid invoice through seven guarded flows.">
+<style>
+  :root{
+    --bg:#0f1419; --panel:#182028; --panel2:#1e2833; --line:#2b3947;
+    --text:#e8eef4; --muted:#9db2c4; --accent:#f0782e; --accent2:#2ea36b;
+    --bad:#e05252; --chip:#243241;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:880px;margin:0 auto;padding:24px 16px 64px}
+  header h1{font-size:1.9rem;margin:.2em 0 .3em}
+  header h1 .live{color:var(--accent)}
+  header p{color:var(--muted);margin:.3em 0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;
+    padding:3px 12px;font-size:.82rem;color:var(--muted)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:18px;margin:16px 0}
+  .wo-line{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline}
+  .wo-line b{font-size:1.05rem}
+  .wo-line span{color:var(--muted);font-size:.9rem}
+  .track{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+  .track .st{flex:1 1 90px;text-align:center;padding:8px 4px;border-radius:10px;
+    background:var(--panel2);border:1px solid var(--line);color:var(--muted);font-size:.85rem}
+  .track .st.done{background:#173a2a;border-color:var(--accent2);color:#b9ecd2}
+  .track .st.now{border-color:var(--accent);color:var(--text)}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;
+    padding:10px 18px;font-size:.95rem;font-weight:600;cursor:pointer}
+  button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:wait}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .step{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:start;
+    padding:14px 0;border-top:1px solid var(--line)}
+  .step:first-of-type{border-top:0}
+  .num{width:32px;height:32px;border-radius:50%;background:var(--panel2);
+    border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    font-weight:700;color:var(--muted)}
+  .step.done .num{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+  .step h3{margin:2px 0 2px;font-size:1rem}
+  .step h3 code{color:var(--accent);font-size:.82rem;font-weight:600}
+  .step p{margin:0;color:var(--muted);font-size:.9rem}
+  .fields{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  label{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--muted)}
+  input,select{background:var(--bg);color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;font-size:.95rem;min-width:0}
+  input.wide{width:min(340px,80vw)}
+  .result{grid-column:2/4;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.82rem;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;white-space:pre-wrap;word-break:break-word;display:none}
+  .result.ok{border-color:var(--accent2)}
+  .result.err{border-color:var(--bad)}
+  .lat{color:var(--muted)}
+  footer{color:var(--muted);font-size:.88rem;margin-top:28px}
+  footer a{color:var(--accent)}
+  @media (max-width:560px){
+    .step{grid-template-columns:32px 1fr}
+    .step>button{grid-column:2;justify-self:start}
+    .result{grid-column:1/3}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Field Service, <span class="live">live on ViRit</span></h1>
+    <p>A working dispatch console — not a mockup. Every button calls a real flow on a
+       ViRit backend stack: intake a work order for Fake Bakery, schedule a technician,
+       run the job, invoice it, take payment, then find it in search. Try clicking out of
+       order — the state machine will refuse, politely but firmly.</p>
+    <div class="chips">
+      <span class="chip">21 components composed</span>
+      <span class="chip">9 tables</span>
+      <span class="chip">7 guarded flows</span>
+      <span class="chip">Fake data only</span>
+      <span class="chip">Test mode</span>
+    </div>
+  </header>
+
+  <section class="card" aria-label="Work order status">
+    <div class="wo-line">
+      <b>Work order <span id="woCode">—</span> · Fake Bakery (CUST-1)</b>
+      <span id="callInfo">No calls yet</span>
+    </div>
+    <div class="track" id="track">
+      <div class="st" data-st="requested">1 Requested</div>
+      <div class="st" data-st="scheduled">2 Scheduled</div>
+      <div class="st" data-st="in_progress">3 In progress</div>
+      <div class="st" data-st="completed">4 Completed</div>
+      <div class="st" data-st="invoiced">5 Invoiced</div>
+      <div class="st" data-st="paid">6 Paid</div>
+    </div>
+    <div class="row">
+      <button id="runAll">Run the full journey</button>
+      <button id="newWo" class="secondary">New work order</button>
+    </div>
+    <p style="color:var(--muted);font-size:.9rem;margin-bottom:0">
+      Or run each step yourself, in any order you like. The first call of the day can take
+      a while if a component is cold — the timer on each step tells the truth either way.</p>
+  </section>
+
+  <section class="card" aria-label="Journey steps">
+    <div class="step" id="step-intake">
+      <div class="num">1</div>
+      <div>
+        <h3>Intake the work order <code>fsIntake</code></h3>
+        <p>Validates the customer email, creates the work order as “requested”, writes an
+           audit row, logs a notification, and indexes it for search.</p>
+        <div class="fields">
+          <label>Job title<input class="wide" id="f-title"></label>
+          <label>Description<input class="wide" id="f-desc"></label>
+          <label>Customer email<input id="f-email" value="ops@fakebakery.example"></label>
+          <label>Priority
+            <select id="f-priority"><option>normal</option><option>high</option><option>low</option></select>
+          </label>
+        </div>
+      </div>
+      <button data-flow="fsIntake">Intake</button>
+      <div class="result" id="r-fsIntake"></div>
+    </div>
+
+    <div class="step" id="step-schedule">
+      <div class="num">2</div>
+      <div>
+        <h3>Schedule TECH-1 <code>fsSchedule</code></h3>
+        <p>Only from “requested”. Checks the date, generates a calendar (.ics) invite,
+           assigns the technician, books the appointment.</p>
+        <div class="fields">
+          <label>Visit date<input type="date" id="f-date"></label>
+          <label>Start time<input type="time" id="f-time" value="10:00"></label>
+        </div>
+      </div>
+      <button data-flow="fsSchedule">Schedule</button>
+      <div class="result" id="r-fsSchedule"></div>
+    </div>
+
+    <div class="step" id="step-start">
+      <div class="num">3</div>
+      <div>
+        <h3>Start the job <code>fsStart</code></h3>
+        <p>Only from “scheduled”. Moves the work order to in progress, audit-logged.</p>
+      </div>
+      <button data-flow="fsStart">Start</button>
+      <div class="result" id="r-fsStart"></div>
+    </div>
+
+    <div class="step" id="step-complete">
+      <div class="num">4</div>
+      <div>
+        <h3>Complete the job <code>fsComplete</code></h3>
+        <p>Only from “in progress”. Click this before Start and watch the guard refuse.</p>
+      </div>
+      <button data-flow="fsComplete">Complete</button>
+      <div class="result" id="r-fsComplete"></div>
+    </div>
+
+    <div class="step" id="step-invoice">
+      <div class="num">5</div>
+      <div>
+        <h3>Invoice it <code>fsInvoice</code></h3>
+        <p>Only from “completed”. Money component does labor + parts + tax, a template
+           renders the invoice text, and a PDF is generated. With the numbers below the
+           total is $318.98 — and the invoice row, work-order total, rendered text, and
+           PDF input all agree to the cent.</p>
+        <div class="fields">
+          <label>Labor hours<input type="number" id="f-hours" value="2" step="0.25" min="0"></label>
+          <label>Labor rate $/hr<input type="number" id="f-rate" value="95" step="1" min="0"></label>
+          <label>Parts total $<input type="number" id="f-parts" value="99.98" step="0.01" min="0"></label>
+          <label>Tax rate<input type="number" id="f-tax" value="0.10" step="0.01" min="0"></label>
+        </div>
+      </div>
+      <button data-flow="fsInvoice">Invoice</button>
+      <div class="result" id="r-fsInvoice"></div>
+    </div>
+
+    <div class="step" id="step-pay">
+      <div class="num">6</div>
+      <div>
+        <h3>Take payment <code>fsPay</code></h3>
+        <p>Only while the invoice is “issued”. Records the payment and closes both the
+           invoice and the work order as paid. Pay twice — the second attempt is refused.</p>
+        <div class="fields">
+          <label>Amount $<input type="number" id="f-amount" value="318.98" step="0.01" min="0"></label>
+          <label>Method
+            <select id="f-method"><option>card</option><option>cash</option><option>check</option></select>
+          </label>
+        </div>
+      </div>
+      <button data-flow="fsPay">Pay</button>
+      <div class="result" id="r-fsPay"></div>
+    </div>
+
+    <div class="step" id="step-search">
+      <div class="num">7</div>
+      <div>
+        <h3>Find it in search <code>fsSearch</code></h3>
+        <p>Searches the work-order index. The unique tag in this job's title should find
+           exactly this work order.</p>
+        <div class="fields">
+          <label>Query<input class="wide" id="f-query"></label>
+        </div>
+      </div>
+      <button data-flow="fsSearch">Search</button>
+      <div class="result" id="r-fsSearch"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Backend: ViRit stack <code>agent-access-test</code> at virit.wesolvdit.com, called
+       from this page with a scoped client key that may run only these seven flows.
+       All data is fake and the stack is in test mode. Built and stress-tested Dec 17, 2026.
+       Findings summary: <a href="#" id="findingsLink">[findings link to be added]</a>.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const STACK_ID = "stk_fraye7hoxvbz";
+const ENDPOINT = "https://virit.wesolvdit.com/api/x/stack.runFlow";
+const CLIENT_KEY = "vk_client_4ZqLMscnKYVOVNZkoDijcSotJp2luW_Q"; // scoped to the 7 flows below; designed for public page code
+
+const $ = id => document.getElementById(id);
+let wo = null, tag = null, calls = 0;
+
+function newWorkOrder() {
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  wo = "WO-" + suffix;
+  tag = "tag" + suffix.toLowerCase();
+  $("woCode").textContent = wo;
+  $("f-title").value = "Oven filter replacement " + tag;
+  $("f-desc").value = "Replace oven filter " + tag + " at Fake Bakery";
+  $("f-query").value = tag;
+  const d = new Date(Date.now() + 86400000);
+  $("f-date").value = d.toISOString().slice(0, 10);
+  document.querySelectorAll(".result").forEach(r => { r.style.display = "none"; r.textContent = ""; });
+  document.querySelectorAll(".step").forEach(s => s.classList.remove("done"));
+  setTrack(null);
+}
+function setTrack(status) {
+  const order = ["requested","scheduled","in_progress","completed","invoiced","paid"];
+  const idx = order.indexOf(status);
+  document.querySelectorAll("#track .st").forEach(el => {
+    const i = order.indexOf(el.dataset.st);
+    el.classList.toggle("done", idx >= 0 && i < idx || status === "paid" && i === idx);
+    el.classList.toggle("now", i === idx && status !== "paid");
+  });
+}
+function inputsFor(flow) {
+  const [y, m, d] = $("f-date").value.split("-").map(Number);
+  const [hh, mm] = $("f-time").value.split(":").map(Number);
+  switch (flow) {
+    case "fsIntake": return { code: wo, customerCode: "CUST-1",
+      email: $("f-email").value, title: $("f-title").value,
+      description: $("f-desc").value, priority: $("f-priority").value };
+    case "fsSchedule": return { code: wo, techCode: "TECH-1",
+      dateText: $("f-date").value, year: y, month: m, day: d, hour: hh, minute: mm };
+    case "fsStart": case "fsComplete": return { code: wo, techCode: "TECH-1" };
+    case "fsInvoice": return { code: wo, invoiceCode: "INV-" + wo.slice(3),
+      laborHours: Number($("f-hours").value), laborRate: Number($("f-rate").value),
+      partsTotal: Number($("f-parts").value), taxRate: Number($("f-tax").value) };
+    case "fsPay": return { code: wo, invoiceCode: "INV-" + wo.slice(3),
+      amount: Number($("f-amount").value), method: $("f-method").value };
+    case "fsSearch": return { query: $("f-query").value };
+  }
+}
+const stepOf = { fsIntake:"step-intake", fsSchedule:"step-schedule", fsStart:"step-start",
+  fsComplete:"step-complete", fsInvoice:"step-invoice", fsPay:"step-pay", fsSearch:"step-search" };
+const statusOf = { fsIntake:"requested", fsSchedule:"scheduled", fsStart:"in_progress",
+  fsComplete:"completed", fsInvoice:"invoiced", fsPay:"paid" };
+
+async function runFlow(flow) {
+  const box = $("r-" + flow);
+  box.style.display = "block"; box.className = "result";
+  box.textContent = "Calling " + flow + " on ViRit…";
+  const t0 = performance.now();
+  try {
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + CLIENT_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ stackId: STACK_ID, flow, input: inputsFor(flow) })
+    });
+    const ms = Math.round(performance.now() - t0);
+    const body = await res.json().catch(() => ({}));
+    calls++;
+    $("callInfo").textContent = calls + " call" + (calls === 1 ? "" : "s") + " this visit";
+    if (res.ok) {
+      box.className = "result ok";
+      box.textContent = "✓ " + flow + "  ·  HTTP " + res.status + "  ·  " + ms + " ms\n" +
+        JSON.stringify(body.result ?? body, null, 2);
+      $(stepOf[flow]).classList.add("done");
+      if (statusOf[flow]) setTrack(statusOf[flow]);
+      if (flow === "fsInvoice" && body.result && typeof body.result.total === "number")
+        $("f-amount").value = body.result.total.toFixed(2);
+      return true;
+    }
+    box.className = "result err";
+    const msg = (body.error && (body.error.message || body.error.code)) || JSON.stringify(body);
+    box.textContent = "✗ " + flow + " refused  ·  HTTP " + res.status + "  ·  " + ms + " ms\n" + msg +
+      (res.status === 409 ? "\n(That refusal is the state guard working as designed.)" : "");
+    return false;
+  } catch (e) {
+    box.className = "result err";
+    box.textContent = "✗ Couldn't reach ViRit (" + e.message + "). Check your connection and try again.";
+    return false;
+  }
+}
+document.querySelectorAll("button[data-flow]").forEach(b =>
+  b.addEventListener("click", () => runFlow(b.dataset.flow)));
+$("newWo").addEventListener("click", newWorkOrder);
+$("runAll").addEventListener("click", async () => {
+  const btn = $("runAll"); btn.disabled = true;
+  for (const flow of ["fsIntake","fsSchedule","fsStart","fsComplete","fsInvoice","fsPay","fsSearch"]) {
+    if (!await runFlow(flow)) break;
+  }
+  btn.disabled = false;
+});
+newWorkOrder();
+</script>
+</body>
+</html>
