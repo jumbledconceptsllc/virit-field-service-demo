@@ -64,7 +64,7 @@ found the same day include cold-start failures after ~75 s on first component us
 search not auto-indexing table inserts, and a Feb 30 date being accepted and
 silently shifted in the calendar output.
 
-Full findings summary: [link to be added]
+Full findings summary: [findings.md](findings.md)
 
 ## Run it yourself
 
